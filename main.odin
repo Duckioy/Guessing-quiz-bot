@@ -12,18 +12,16 @@ main :: proc() {
     defer curl.global_cleanup()
     defer free_all(context.temp_allocator)
 
-    game, ok := get_game(1245620, context.temp_allocator)
+    game, err := get_random_game(context.temp_allocator)
 
-    if !ok {
-        fmt.println("Failed to retrieve game")
+    if !err {
+        fmt.println("Failed to retrieve random game")
         return
     }
 
-    fmt.println("Name:", game.name)
+    fmt.println("Game:", game.name)
     fmt.println("App ID:", game.steam_appid)
-    fmt.println("Description:", game.short_description)
-    fmt.println("Image:", game.header_image)
-    fmt.println("Free to play:", game.is_free)
+    fmt.println("Description:", game.description)
 
     for genre in game.genres {
         fmt.println("Genre:", genre.description)

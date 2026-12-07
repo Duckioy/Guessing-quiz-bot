@@ -1,33 +1,9 @@
 package main
 
-import "vendor:curl"
-import "base:runtime"
 import "core:c"
 import "core:fmt"
-import "core:strings"
-import "core:encoding/json"
-
-Genre :: struct {
-    id:             string,
-    description:    string,
-}
-
-Game_Data :: struct {
-    steam_appid: int,
-    name: string,
-    type: string,
-    is_free: bool,
-    short_description: string,
-    header_image: string,
-    genres: []Genre,
-}
-
-Game_Response :: struct {
-    success: bool,
-    data: Game_Data,
-}
-
-Steam_Response :: map[string]Game_Response
+import "vendor:curl"
+import "base:runtime"
 
 Response :: struct {
     body: [dynamic]byte,
@@ -85,44 +61,3 @@ http_get :: proc(url: cstring) -> ([dynamic]byte, bool) {
     return response.body, true
 }
 
-get_game :: proc(
-    app_id: int,
-    allocator := context.allocator,
-) -> (Game_Data, bool){
-    app_id_str := fmt.aprintf("%d", app_id)
-    defer delete(app_id_str)
-
-    url := fmt.aprintf(
-        "https://store.steampowered.com/api/appdetails?appids=%d&l=english&cc=us",
-        app_id,
-    )
-    defer delete(url)
-
-    c_url := strings.clone_to_cstring(url)
-    defer delete(c_url)
-
-    body, ok := http_get(c_url)
-    if !ok {
-        return {}, false
-    }
-    defer delete(body)
-
-    steam_response : Steam_Response
-    err := json.unmarshal(
-        body[:], 
-        &steam_response,
-        allocator = allocator,
-    )
-
-    if err != nil {
-        fmt.println("Failed to parse JSON:", err)
-        return {}, false
-    }
-    game, exists := steam_response[app_id_str]
-
-    if !exists || !game.success {
-        return {}, false
-    }
-
-    return game.data, true
-}
