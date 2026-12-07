@@ -1,7 +1,23 @@
 package main
 
+import "base:runtime"
 import "core:fmt"
 import "core:encoding/json"
+
+Steam_App :: struct {
+    appid:  int,
+    name:   string,
+}
+
+App_List :: struct {
+    apps:               []Steam_App,
+    have_more_results:  bool,
+    last_appid:         int,
+}
+
+App_List_Response :: struct {
+    response:   App_List,
+}
 
 Genre :: struct {
     id:             string,
@@ -25,6 +41,44 @@ Game_Response :: struct {
 
 Steam_Response ::   map[string]Game_Response
 STEAM_API_URL :: "https://store.steampowered.com/api/appdetails"
+
+get_game_list :: proc(
+    api_key: string,
+    allocator: runtime.Allocator,
+) -> ([]Steam_App, bool) {
+    url := fmt.caprintf(
+        "https://api.steampowered.com/IStoreService/GetAppList/v1/?key=%s&include_games=true&max_results=100",
+        api_key,
+    )
+    defer delete(url)
+
+    body, ok := http_get(url)
+    if !ok {
+        return {}, false
+    }
+    defer delete(body)
+
+    app_list_response : App_List_Response
+    err := json.unmarshal(
+        body[:], 
+        &app_list_response,
+        allocator = allocator,
+    )
+
+    if err != nil {
+        fmt.println("Failed to parse JSON:", err)
+        return {}, false
+    }
+
+    apps := app_list_response.response.apps
+
+    if len(apps) == 0 {
+        fmt.println("No games found")
+        return nil, false
+    }
+
+    return apps, true
+}
 
 get_game :: proc(
     app_id: int,
