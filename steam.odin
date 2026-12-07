@@ -42,13 +42,15 @@ Game_Response :: struct {
 Steam_Response ::   map[string]Game_Response
 STEAM_API_URL :: "https://store.steampowered.com/api/appdetails"
 
-get_game_list :: proc(
+get_game_page :: proc(
     api_key: string,
+    last_appid: int,
     allocator: runtime.Allocator,
-) -> ([]Steam_App, bool) {
+) -> (App_List, bool) {
     url := fmt.caprintf(
-        "https://api.steampowered.com/IStoreService/GetAppList/v1/?key=%s&include_games=true&max_results=100",
+        "https://api.steampowered.com/IStoreService/GetAppList/v1/?key=%s&include_games=true&max_results=10000&last_appid=%d&l=en",
         api_key,
+        last_appid,
     )
     defer delete(url)
 
@@ -70,14 +72,55 @@ get_game_list :: proc(
         return {}, false
     }
 
-    apps := app_list_response.response.apps
+    page := app_list_response.response
 
-    if len(apps) == 0 {
+    if len(page.apps) == 0 {
         fmt.println("No games found")
-        return nil, false
+        return {}, false
     }
 
-    return apps, true
+    return page, true
+}
+
+get_all_games :: proc(
+    api_key: string,
+    allocator := context.temp_allocator,
+) -> ([dynamic]Steam_App, bool) {
+    all_apps,err := make([dynamic]Steam_App, allocator)
+    if err != .None {
+        fmt.eprintln("Failed to allocate the apps:", err)
+        return nil, false
+    }
+    last_appid := 0
+
+    for {
+        page, err := get_game_page(api_key, last_appid, allocator)
+        if !err {
+            fmt.eprintln("Failed to get the page.")
+            return {}, false
+        }
+
+        written := append(&all_apps, ..page.apps)
+
+        if written != len(page.apps) {
+            fmt.eprintln("Failed to append all games.")
+            return nil, false
+        }
+
+        fmt.println("Games retrieved:", len(all_apps))
+
+        if !page.have_more_results {
+            break
+        }
+
+        if page.last_appid <= last_appid {
+            fmt.eprintln("Pagination cursor did not advance.")
+            return nil, false
+        }
+        last_appid = page.last_appid
+    }
+
+    return all_apps, true
 }
 
 get_game :: proc(
