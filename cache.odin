@@ -1,7 +1,7 @@
 package main
 
-import "core:fmt"
 import "core:os"
+import "core:fmt"
 import "core:encoding/json"
 
 CACHE_PATH :: "game.json"
@@ -56,4 +56,31 @@ load_game_list :: proc(
     }
 
     return apps, true
+}
+
+get_cached_games :: proc(
+    api_key: string,
+    allocator := context.temp_allocator,
+) -> ([]Steam_App, bool) {
+    apps, apps_ok := load_game_list(allocator)
+    if apps_ok {
+        fmt.println("Loaded games from cache")
+        return apps, true
+    }
+    fmt.println("Cache unavailable. Downloading games...")
+
+    games, games_ok := get_all_games(
+        api_key,
+        allocator,
+    )
+
+    if !games_ok {
+        return {}, false
+    }
+    fmt.println("Downloading Succeeded.")
+
+    if !save_game_list(games[:]) {
+        fmt.eprintln("Warning: Failed to save cache")
+    }
+    return games[:], true
 }
