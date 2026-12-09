@@ -9,44 +9,44 @@ Steam_App :: struct {
     name:   string,
 }
 
-App_List :: struct {
+Steam_App_List :: struct {
     apps:               []Steam_App,
     have_more_results:  bool,
     last_appid:         int,
 }
 
-App_List_Response :: struct {
-    response:   App_List,
+Steam_App_List_Response :: struct {
+    response:   Steam_App_List,
 }
 
-Genre :: struct {
+Steam_Genre :: struct {
     id:             string,
     description:    string,
 }
 
-Game_Data :: struct {
+Steam_Game_Data :: struct {
     steam_appid:        int,
     name:               string,
     type:               string,
     is_free:            bool,
     description:        string `json:"short_description"`,
     header_image:       string,
-    genres:             []Genre,
+    genres:             []Steam_Genre,
 }
 
-Game_Response :: struct {
+Steam_Game_Response :: struct {
     success:        bool,
-    data:           Game_Data,
+    data:           Steam_Game_Data,
 }
 
-Steam_Response ::   map[string]Game_Response
+Steam_Response ::   map[string]Steam_Game_Response
 STEAM_API_URL :: "https://store.steampowered.com/api/appdetails"
 
-get_game_page :: proc(
+steam_get_game_page :: proc(
     api_key: string,
     last_appid: int,
     allocator: runtime.Allocator,
-) -> (App_List, bool) {
+) -> (Steam_App_List, bool) {
     url := fmt.caprintf(
         "https://api.steampowered.com/IStoreService/GetAppList/v1/?key=%s&include_games=true&max_results=10000&last_appid=%d&l=en",
         api_key,
@@ -60,10 +60,10 @@ get_game_page :: proc(
     }
     defer delete(body)
 
-    app_list_response : App_List_Response
+    steam_app_list_response : Steam_App_List_Response
     err := json.unmarshal(
         body[:], 
-        &app_list_response,
+        &steam_app_list_response,
         allocator = allocator,
     )
 
@@ -72,7 +72,7 @@ get_game_page :: proc(
         return {}, false
     }
 
-    page := app_list_response.response
+    page := steam_app_list_response.response
 
     if len(page.apps) == 0 {
         fmt.println("No games found")
@@ -82,7 +82,7 @@ get_game_page :: proc(
     return page, true
 }
 
-get_all_games :: proc(
+steam_get_all_games :: proc(
     api_key: string,
     allocator := context.temp_allocator,
 ) -> ([dynamic]Steam_App, bool) {
@@ -94,7 +94,7 @@ get_all_games :: proc(
     last_appid := 0
 
     for {
-        page, err := get_game_page(api_key, last_appid, allocator)
+        page, err := steam_get_game_page(api_key, last_appid, allocator)
         if !err {
             fmt.eprintln("Failed to get the page.")
             return {}, false
@@ -123,10 +123,10 @@ get_all_games :: proc(
     return all_apps, true
 }
 
-get_game :: proc(
+steam_get_game :: proc(
     app_id: int,
     allocator := context.allocator,
-) -> (Game_Data, bool){
+) -> (Steam_Game_Data, bool){
     app_id_str := fmt.aprintf("%d", app_id)
     defer delete(app_id_str)
 

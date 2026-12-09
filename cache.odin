@@ -64,14 +64,16 @@ get_cached_games :: proc(
     api_key: string,
     allocator := context.temp_allocator,
 ) -> ([]Steam_App, bool) {
-    apps, apps_ok := load_game_list(allocator)
-    if apps_ok {
-        fmt.println("Loaded games from cache")
-        return apps, true
+    if is_cache_valid() {
+        apps, apps_ok := load_game_list(allocator)
+        if apps_ok {
+            fmt.println("Loaded games from cache")
+            return apps, true
+        }
     }
     fmt.println("Cache unavailable. Downloading games...")
 
-    games, games_ok := get_all_games(
+    games, games_ok := steam_get_all_games(
         api_key,
         allocator,
     )

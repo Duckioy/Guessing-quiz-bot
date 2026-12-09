@@ -23,10 +23,7 @@ main :: proc() {
         return
     }
 
-    apps, ok := get_all_games(
-        api_key,
-        context.temp_allocator,
-    )
+    apps, ok := get_cached_games(api_key)
 
     if !ok {
         fmt.eprintln("Failed to retrieve game catalogue")
@@ -49,4 +46,5 @@ main :: proc() {
     fmt.println("App ID:", game.steam_appid)
     fmt.println("Description:", game.description)
     fmt.println("Image:", game.header_image)
+    fmt.println("Cache valid:", is_cache_valid())
 }
