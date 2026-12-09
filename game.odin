@@ -3,7 +3,7 @@ package main
 import "core:math/rand"
 import "base:runtime"
 
-get_random_game :: proc(
+game_get_random :: proc(
     apps: []Steam_App,
     allocator: runtime.Allocator,
 ) -> (Steam_Game_Data, bool) {

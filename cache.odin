@@ -8,7 +8,7 @@ import "core:encoding/json"
 CACHE_PATH :: "game.json"
 CACHE_TTL :: 24 * time.Hour
 
-save_game_list :: proc(apps: []Steam_App) -> bool {
+game_save_list :: proc(apps: []Steam_App) -> bool {
     data, err := json.marshal(
         apps,
         allocator = context.temp_allocator,
@@ -28,7 +28,7 @@ save_game_list :: proc(apps: []Steam_App) -> bool {
     return true
 }
 
-load_game_list :: proc(
+game_load_list :: proc(
     allocator := context.temp_allocator
 ) -> ([]Steam_App, bool) {
     read, read_err := os.read_entire_file(
@@ -60,12 +60,12 @@ load_game_list :: proc(
     return apps, true
 }
 
-get_cached_games :: proc(
+cache_get_games :: proc(
     api_key: string,
     allocator := context.temp_allocator,
 ) -> ([]Steam_App, bool) {
-    if is_cache_valid() {
-        apps, apps_ok := load_game_list(allocator)
+    if cache_is_valid() {
+        apps, apps_ok := game_load_list(allocator)
         if apps_ok {
             fmt.println("Loaded games from cache")
             return apps, true
@@ -83,13 +83,13 @@ get_cached_games :: proc(
     }
     fmt.println("Downloading Succeeded.")
 
-    if !save_game_list(games[:]) {
+    if !game_save_list(games[:]) {
         fmt.eprintln("Warning: Failed to save cache")
     }
     return games[:], true
 }
 
-is_cache_valid :: proc() -> bool {
+cache_is_valid :: proc() -> bool {
     info, err := os.stat(CACHE_PATH, context.temp_allocator)
     if err != nil {
         fmt.eprintln("Failed to retrieve metadata:", err)

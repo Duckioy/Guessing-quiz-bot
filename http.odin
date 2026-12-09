@@ -15,7 +15,7 @@ write_callback :: proc "c" (
     size: uint,
     nmemb: uint,
     userdata: rawptr,
-) -> uint{
+) -> uint {
     response := (^Response)(userdata) 
     context = response.ctx
 
