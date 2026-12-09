@@ -2,9 +2,11 @@ package main
 
 import "core:os"
 import "core:fmt"
+import "core:time"
 import "core:encoding/json"
 
 CACHE_PATH :: "game.json"
+CACHE_TTL :: 24 * time.Hour
 
 save_game_list :: proc(apps: []Steam_App) -> bool {
     data, err := json.marshal(
@@ -83,4 +85,19 @@ get_cached_games :: proc(
         fmt.eprintln("Warning: Failed to save cache")
     }
     return games[:], true
+}
+
+is_cache_valid :: proc() -> bool {
+    info, err := os.stat(CACHE_PATH, context.temp_allocator)
+    if err != nil {
+        fmt.eprintln("Failed to retrieve metadata:", err)
+        return false
+    }
+    defer os.file_info_delete(info, context.temp_allocator)
+
+    age := time.diff(info.modification_time, time.now())
+    if age < 0 || age >= CACHE_TTL {
+        return false
+    }
+    return true
 }
