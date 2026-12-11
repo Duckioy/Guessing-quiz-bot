@@ -2,6 +2,7 @@ package main
 
 import "core:fmt"
 import "base:runtime"
+import "core:strings"
 import "core:math/rand"
 
 MAX_GAME_ATTEMPTS :: 5
@@ -50,4 +51,8 @@ game_is_valid :: proc(game: Steam_Game_Data) -> bool {
     }
 
     return true
+}
+
+game_check_guess :: proc(guess: string, answer: string) -> bool {
+    return strings.equal_fold(guess, answer)
 }
