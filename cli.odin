@@ -2,33 +2,41 @@ package main
 
 import "core:fmt"
 import "core:strings"
-import "core:os"
 import "core:bufio"
 
-cli_read_guess :: proc() -> (string, bool) {
-    reader: bufio.Reader
+cli_input_status :: enum {
+    Success,
+    Empty,
+    End_Of_Input,
+    Read_Error,
+}
 
-    bufio.reader_init(&reader, os.to_stream(os.stdin))
-    defer bufio.reader_destroy(&reader)
+cli_read_guess :: proc(
+    reader: ^bufio.Reader,
+) -> (string, cli_input_status) {
     
     fmt.print("Enter your guess: ")
     
     guess, guess_err := bufio.reader_read_string(
-        &reader,
+        reader,
         '\n',
         context.temp_allocator,
     )
 
+    if guess_err == .EOF {
+        return "", .End_Of_Input
+    }
+
     if guess_err != nil {
-        return "", false
+        return "", .Read_Error
     }
 
     guess = strings.trim_space(guess)
 
     if guess == "" {
         fmt.println("The answer is empty.")
-        return "", false
+        return "", .Empty
     }
 
-    return guess, true
+    return guess, .Success
 }

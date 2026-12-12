@@ -5,6 +5,7 @@ import "base:runtime"
 import "core:strings"
 import "core:math/rand"
 
+MY_GUESSES :: 3
 MAX_GAME_ATTEMPTS :: 5
 
 game_get_random :: proc(
@@ -22,13 +23,12 @@ game_get_random :: proc(
             "Attempt %d/%d: App ID %d\n",
             attempt + 1,
             MAX_GAME_ATTEMPTS,
-            app_id,
         )
 
         game, game_ok := steam_get_game(app_id, allocator)
         
         if !game_ok {
-            fmt.eprintln("Failed to retrieve a game.", game_ok)
+            fmt.eprintln("Failed to retrieve a game.")
             continue
         }
         
@@ -56,3 +56,4 @@ game_is_valid :: proc(game: Steam_Game_Data) -> bool {
 game_check_guess :: proc(guess: string, answer: string) -> bool {
     return strings.equal_fold(guess, answer)
 }
+
