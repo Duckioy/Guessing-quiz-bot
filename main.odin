@@ -3,6 +3,7 @@ package main
 import "vendor:curl"
 import "core:fmt"
 import "core:os"
+import "core:bufio"
 
 main :: proc() {
     if curl.global_init(curl.GLOBAL_DEFAULT) != .E_OK {
@@ -32,15 +33,13 @@ main :: proc() {
 
     fmt.println("Total games:", len(apps))
 
-    guess, guess_ok := cli_read_guess()
+    // Initialize the reader once
+    reader: bufio.Reader
 
-    if !guess_ok {
-        fmt.eprintln("Failed to read guess")
-        return
-    }
+    bufio.reader_init(&reader, os.to_stream(os.stdin))
+    defer bufio.reader_destroy(&reader)
 
-    fmt.println("Your guess:", guess)
-
+    // Retrieve a random game
     game, found := game_get_random(
         apps[:],
         context.temp_allocator,
@@ -50,15 +49,24 @@ main :: proc() {
         fmt.eprintln("Failed to retrieve random game")
         return
     }
-    if !game_check_guess(guess, game.name) {
-        fmt.println("Incorrect")
+
+    fmt.println("\n===== STEAM GUESSER =====")
+
+    result := game_play_round(game, &reader)
+
+    switch result {
+    case .Won:
+        fmt.println("Round won.")
+
+    case .Lost:
+        fmt.println("Round lost.")
+
+    case .Quit:
+        fmt.println("Thanks for playing!")
+        return
+
+    case .Error:
+        fmt.eprintln("An error occurred.")
+        return
     }
-    else {
-        fmt.println("Correct")
-    }
-    fmt.println("Name:", game.name)
-    // fmt.println("App ID:", game.steam_appid)
-    // fmt.println("Description:", game.description)
-    // fmt.println("Image:", game.header_image)
-    // fmt.println("Cache valid:", cache_is_valid())
 }

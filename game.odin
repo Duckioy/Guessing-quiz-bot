@@ -9,6 +9,13 @@ import "core:math/rand"
 MAX_GUESSES :: 3
 MAX_GAME_ATTEMPTS :: 5
 
+Game_Round_Result :: enum {
+    Won,
+    Lost,
+    Quit,
+    Error,
+}
+
 game_get_random :: proc(
     apps: []Steam_App,
     allocator: runtime.Allocator,
@@ -21,7 +28,7 @@ game_get_random :: proc(
         app_id := apps[index].appid
         
         fmt.printf(
-            "Attempt %d/%d: App ID %d\n",
+            "Retrieving game (%d/%d)...\n",
             attempt + 1,
             MAX_GAME_ATTEMPTS,
         )
@@ -61,9 +68,9 @@ game_check_guess :: proc(guess: string, answer: string) -> bool {
 game_play_round :: proc(
     game: Steam_Game_Data,
     reader: ^bufio.Reader,
-) -> bool {
+) -> Game_Round_Result {
     fmt.println("Guess the game!")
-    fmt.println("Description:", game.description)
+    fmt.println("Description:", game_sanitize_description(game.description, game.name))
 
     attempt := 0
 
@@ -78,11 +85,11 @@ game_play_round :: proc(
             continue
 
         case .End_Of_Input:
-            return false
+            return .Quit
 
         case .Read_Error:
             fmt.eprintln("Failed to read input.")
-            return false
+            return .Error
 
         case .Success:
             // Valid input
@@ -92,7 +99,7 @@ game_play_round :: proc(
 
         if game_check_guess(guess, game.name) {
             fmt.println("Correct! You won!")
-            return true
+            return .Won
         }
 
         fmt.println("Incorrect!")
@@ -100,5 +107,20 @@ game_play_round :: proc(
 
     fmt.println("The correct answer was:", game.name)
 
-    return false
+    return .Lost
+}
+
+game_sanitize_description :: proc(
+    description: string,
+    game_name: string,
+    allocator := context.temp_allocator,
+) -> string {
+    sanitized, _ := strings.replace_all(
+        description,
+        game_name,
+        "[REDACTED]",
+        allocator,
+    ) 
+
+    return sanitized
 }
