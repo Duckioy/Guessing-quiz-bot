@@ -115,12 +115,26 @@ game_sanitize_description :: proc(
     game_name: string,
     allocator := context.temp_allocator,
 ) -> string {
-    sanitized, _ := strings.replace_all(
-        description,
-        game_name,
-        "[REDACTED]",
-        allocator,
-    ) 
+    if len(game_name) == 0 {
+        return description
+    }
 
-    return sanitized
+    builder := strings.builder_make(allocator)
+    i:= 0
+
+    for i < len(description) {
+        end := i + len(game_name)
+        if end <= len(description) {
+            substring := description[i:end]
+            if strings.equal_fold(substring, game_name) {
+                strings.write_string(&builder, "[REDACTED]")
+                i += len(game_name)
+                continue
+            }
+        }
+
+        strings.write_byte(&builder, description[i])
+        i += 1
+    }
+    return strings.to_string(builder)
 }
