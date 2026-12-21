@@ -34,7 +34,6 @@ cli_read_guess :: proc(
     guess = strings.trim_space(guess)
 
     if guess == "" {
-        fmt.println("The answer is empty.")
         return "", .Empty
     }
 
