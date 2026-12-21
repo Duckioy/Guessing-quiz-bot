@@ -94,8 +94,8 @@ steam_get_all_games :: proc(
     last_appid := 0
 
     for {
-        page, err := steam_get_game_page(api_key, last_appid, allocator)
-        if !err {
+        page, ok := steam_get_game_page(api_key, last_appid, allocator)
+        if !ok {
             fmt.eprintln("Failed to get the page.")
             return {}, false
         }
