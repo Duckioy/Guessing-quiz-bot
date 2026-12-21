@@ -79,7 +79,16 @@ cache_get_games :: proc(
     )
 
     if !games_ok {
-        return {}, false
+        fmt.println("Failed to download games.")
+
+        apps, ok := game_load_list(allocator)
+
+        if ok {
+            fmt.println("Using old cache as fallback.")
+            return apps, true
+        }
+
+        return nil, false
     }
     fmt.println("Downloading Succeeded.")
 
