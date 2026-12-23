@@ -1,8 +1,9 @@
 package main
 
 import "vendor:curl"
-import "core:fmt"
 import "core:os"
+import "core:fmt"
+import "core:mem/virtual"
 import "core:bufio"
 
 main :: proc() {
@@ -14,9 +15,24 @@ main :: proc() {
     defer curl.global_cleanup()
     defer free_all(context.temp_allocator)
 
+    persistent_arena: virtual.Arena
+
+    arena_err := virtual.arena_init_growing(&persistent_arena)
+
+    if arena_err != nil {
+        fmt.eprintln("Failed to initialize arena:", arena_err)
+        return
+    }
+
+    defer virtual.arena_destroy(&persistent_arena)
+    
+    persistent_allocator := virtual.arena_allocator(
+        &persistent_arena,
+    )
+
     api_key, exists := os.lookup_env(
         "STEAM_API_KEY",
-        context.temp_allocator,
+        persistent_allocator,
     )
 
     if !exists || len(api_key) == 0 {
@@ -24,7 +40,10 @@ main :: proc() {
         return
     }
 
-    apps, ok := cache_get_games(api_key)
+    apps, ok := cache_get_games(
+        api_key,
+        persistent_allocator,
+    )
 
     if !ok {
         fmt.eprintln("Failed to retrieve game catalogue")
