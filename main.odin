@@ -15,6 +15,7 @@ main :: proc() {
     defer curl.global_cleanup()
     defer free_all(context.temp_allocator)
 
+    // Initialize persistent arena
     persistent_arena: virtual.Arena
 
     arena_err := virtual.arena_init_growing(&persistent_arena)
@@ -25,11 +26,12 @@ main :: proc() {
     }
 
     defer virtual.arena_destroy(&persistent_arena)
-    
+
     persistent_allocator := virtual.arena_allocator(
         &persistent_arena,
     )
 
+    // Retrieve API key once
     api_key, exists := os.lookup_env(
         "STEAM_API_KEY",
         persistent_allocator,
@@ -40,6 +42,7 @@ main :: proc() {
         return
     }
 
+    // Load catalogue once
     apps, ok := cache_get_games(
         api_key,
         persistent_allocator,
@@ -52,40 +55,48 @@ main :: proc() {
 
     fmt.println("Total games:", len(apps))
 
-    // Initialize the reader once
+    // Initialize reader once
     reader: bufio.Reader
 
     bufio.reader_init(&reader, os.to_stream(os.stdin))
     defer bufio.reader_destroy(&reader)
 
-    // Retrieve a random game
-    game, found := game_get_random(
-        apps[:],
-        context.temp_allocator,
-    )
-
-    if !found {
-        fmt.eprintln("Failed to retrieve random game")
-        return
-    }
-
     fmt.println("\n===== STEAM GUESSER =====")
+    
+    // Game loop
+    defer fmt.println("Thanks for playing!")
+    for {
+        defer free_all(context.temp_allocator)
 
-    result := game_play_round(game, &reader)
+        game, found := game_get_random(
+            apps[:],
+            context.temp_allocator,
+        )
 
-    switch result {
-    case .Won:
-        fmt.println("Round won.")
+        if !found {
+            fmt.eprintln("Failed to retrieve random game")
+            return
+        }
 
-    case .Lost:
-        fmt.println("Round lost.")
+        result := game_play_round(game, &reader)
 
-    case .Quit:
-        fmt.println("Thanks for playing!")
-        return
+        switch result {
+        case .Won:
+            fmt.println("Round won.")
 
-    case .Error:
-        fmt.eprintln("An error occurred.")
-        return
+        case .Lost:
+            fmt.println("Round lost.")
+
+        case .Quit:
+            return
+
+        case .Error:
+            fmt.eprintln("An error occurred.")
+            return
+        }
+
+        if !cli_play_again(&reader) {
+            break
+        }
     }
 }

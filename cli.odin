@@ -39,3 +39,35 @@ cli_read_guess :: proc(
 
     return guess, .Success
 }
+
+cli_play_again :: proc (
+    reader: ^bufio.Reader,
+) -> bool {
+    for {
+        fmt.println("Play again? [Y/N]")
+
+        answer, answer_err := bufio.reader_read_string(
+            reader,
+            '\n',
+            context.temp_allocator,
+        )
+
+        if answer_err != nil {
+            return false
+        }
+            
+        answer = strings.trim_space(answer)
+
+        if strings.equal_fold(answer, "y") ||
+           strings.equal_fold(answer, "yes") {
+            return true
+        }
+
+        if strings.equal_fold(answer, "n") ||
+           strings.equal_fold(answer, "no") {
+            return false
+        }
+
+        fmt.println("Invalid input. Please enter Y or N.")
+    }
+}
