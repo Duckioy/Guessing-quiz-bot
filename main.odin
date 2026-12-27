@@ -63,6 +63,8 @@ main :: proc() {
 
     fmt.println("\n===== STEAM GUESSER =====")
     
+    stats: Player_Stats
+
     // Game loop
     defer fmt.println("Thanks for playing!")
     for {
@@ -78,9 +80,10 @@ main :: proc() {
             return
         }
 
-        result := game_play_round(game, &reader)
+        summary := game_play_round(game, &reader)
+        stats_update(&stats, summary)
 
-        switch result {
+        switch summary.result {
         case .Won:
             fmt.println("Round won.")
 
@@ -94,6 +97,8 @@ main :: proc() {
             fmt.eprintln("An error occurred.")
             return
         }
+
+        stats_display(stats)
 
         if !cli_play_again(&reader) {
             break
