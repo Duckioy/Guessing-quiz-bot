@@ -1,22 +1,27 @@
 package main
 
-import "base:runtime"
 import "core:fmt"
 import "core:encoding/json"
 
-Steam_App :: struct {
-    appid:  int,
-    name:   string,
+import "core:strings"
+import "core:strconv"
+
+TOP_SELLER_LIMIT :: 100
+Top_Sellers :: struct {
+    ids: [TOP_SELLER_LIMIT]int,
+    count: int,
+    remaining: int,
 }
 
-Steam_App_List :: struct {
-    apps:               []Steam_App,
-    have_more_results:  bool,
-    last_appid:         int,
-}
-
-Steam_App_List_Response :: struct {
-    response:   Steam_App_List,
+add_seller :: proc(pool: ^Top_Sellers, id: int) -> bool {
+    if id <= 0 || id > 0xffffffff || pool.count >= len(pool.ids) {return false}
+    for existing in pool.ids[:pool.count] {
+        if existing == id {return false}
+    }
+    pool.ids[pool.count] = id
+    pool.count += 1
+    pool.remaining = pool.count
+    return true
 }
 
 Steam_Genre :: struct {
@@ -41,87 +46,48 @@ Steam_Game_Response :: struct {
 
 Steam_Response ::   map[string]Steam_Game_Response
 STEAM_API_URL :: #config(STORE_URL, "https://store.steampowered.com/api/appdetails")
-CATALOGUE_URL :: #config(CATALOGUE_URL, "https://api.steampowered.com/IStoreService/GetAppList/v1/")
+TOP_SELLERS_URL :: #config(TOP_SELLERS_URL, "https://store.steampowered.com/search/results/")
 
-steam_get_game_page :: proc(
-    api_key: string,
-    last_appid: int,
-    allocator: runtime.Allocator,
-) -> (Steam_App_List, bool) {
-    url := fmt.caprintf(
-        "%s?key=%s&include_games=true&max_results=10000&last_appid=%d&l=en",
-        CATALOGUE_URL, api_key,
-        last_appid,
-    )
-    defer delete(url)
-
-    body, ok := http_get(url)
-    if !ok {
-        return {}, false
+// Steam wraps search rows in JSON. Only App keys identify individual titles.
+// Bundles and packages may have multiple app IDs and must not enter the pool.
+parse_top_sellers :: proc(html: string) -> Top_Sellers {
+    pool: Top_Sellers
+    marker :: `data-ds-itemkey="App_`
+    rest := html
+    for pool.count < TOP_SELLER_LIMIT {
+        start := strings.index(rest, marker)
+        if start < 0 {break}
+        rest = rest[start+len(marker):]
+        end := strings.index(rest, `"`)
+        if end < 0 {break}
+        raw := rest[:end]
+        if len(raw) == 0 || len(raw) > 10 {continue}
+        digits := true
+        for c in raw {
+            if c < '0' || c > '9' {digits = false; break}
+        }
+        if digits {
+            id, ok := strconv.parse_int(raw, 10)
+            if ok {add_seller(&pool, id)}
+        }
     }
-    defer delete(body)
-
-    steam_app_list_response : Steam_App_List_Response
-    err := json.unmarshal(
-        body[:], 
-        &steam_app_list_response,
-        allocator = allocator,
-    )
-
-    if err != nil {
-        fmt.println("Failed to parse JSON:", err)
-        return {}, false
-    }
-
-    page := steam_app_list_response.response
-
-    if len(page.apps) == 0 {
-        fmt.println("No games found")
-        return {}, false
-    }
-
-    return page, true
+    return pool
 }
 
-steam_get_all_games :: proc(
-    api_key: string,
-    allocator := context.temp_allocator,
-) -> ([dynamic]Steam_App, bool) {
-    all_apps,err := make([dynamic]Steam_App, allocator)
-    if err != .None {
-        fmt.eprintln("Failed to allocate the apps:", err)
-        return nil, false
-    }
-    last_appid := 0
+steam_top_sellers :: proc() -> Top_Sellers {
+    url := fmt.caprintf(
+        "%s?filter=topsellers&category1=998&infinite=1&count=%d&cc=us&l=english",
+        TOP_SELLERS_URL, TOP_SELLER_LIMIT,
+    )
+    defer delete(url)
+    body, ok := http_get(url, 4*1024*1024)
+    if !ok {return {}}
+    defer delete(body)
 
-    for {
-        page, ok := steam_get_game_page(api_key, last_appid, allocator)
-        if !ok {
-            fmt.eprintln("Failed to get the page.")
-            return {}, false
-        }
-
-        written := append(&all_apps, ..page.apps)
-
-        if written != len(page.apps) {
-            fmt.eprintln("Failed to append all games.")
-            return nil, false
-        }
-
-        fmt.println("Games retrieved:", len(all_apps))
-
-        if !page.have_more_results {
-            break
-        }
-
-        if page.last_appid <= last_appid {
-            fmt.eprintln("Pagination cursor did not advance.")
-            return nil, false
-        }
-        last_appid = page.last_appid
-    }
-
-    return all_apps, true
+    response: struct {success: int, results_html: string}
+    err := json.unmarshal(body[:], &response, allocator = context.temp_allocator)
+    if err != nil || response.success != 1 {return {}}
+    return parse_top_sellers(response.results_html)
 }
 
 steam_get_game :: proc(
@@ -138,7 +104,7 @@ steam_get_game :: proc(
     )
     defer delete(url)
 
-    body, ok := http_get(url)
+    body, ok := http_get(url, quiet = true)
     if !ok {
         return {}, false
     }
@@ -152,12 +118,11 @@ steam_get_game :: proc(
     )
 
     if err != nil {
-        fmt.println("Failed to parse JSON:", err)
         return {}, false
     }
     game, exists := steam_response[app_id_str]
 
-    if !exists || !game.success {
+    if !exists || !game.success || game.data.steam_appid != app_id {
         return {}, false
     }
 

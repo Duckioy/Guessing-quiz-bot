@@ -5,110 +5,43 @@ import "core:fmt"
 import "core:time"
 import "core:encoding/json"
 
-CACHE_PATH :: "game.json"
-CACHE_TTL :: 24 * time.Hour
+CACHE_PATH :: "top_sellers_us.json"
+CACHE_TTL :: 7 * 24 * time.Hour
 
-game_save_list :: proc(apps: []Steam_App) -> bool {
-    data, err := json.marshal(
-        apps,
-        allocator = context.temp_allocator,
-    )
-    
-    if err != nil {
-        fmt.eprintln("Failed to serialized games:", err)
-        return false
+load_top_sellers :: proc() -> Top_Sellers {
+    data, err := os.read_entire_file(CACHE_PATH, allocator = context.temp_allocator)
+    if err != nil {return {}}
+    ids: []int
+    if json.unmarshal(data, &ids, allocator = context.temp_allocator) != nil {return {}}
+
+    saved: Top_Sellers
+    for id in ids {
+        if !add_seller(&saved, id) {return {}}
     }
-
-    write_err := os.write_entire_file(CACHE_PATH, data)
-    if write_err != nil {
-        fmt.eprintln("Failed:", write_err)
-        return false
-    }
-
-    return true
+    return saved
 }
 
-game_load_list :: proc(
-    allocator := context.temp_allocator
-) -> ([]Steam_App, bool) {
-    read, read_err := os.read_entire_file(
-        CACHE_PATH,
-        allocator = allocator,
-    )
-    if read_err != nil {
-        fmt.eprintln("Failed to read game file:", read_err)
-        return nil, false
-    }
-
-    apps : []Steam_App
-
-    data_err := json.unmarshal(
-        read,
-        &apps,
-        allocator = allocator,
-    )
-    if data_err != nil {
-        fmt.eprintln("Failed to parse JSON:", data_err)
-        return nil, false
-    }
-
-    if len(apps) == 0 {
-        fmt.eprintln("Cache catalogue is empty.")
-        return nil, false
-    }
-
-    return apps, true
-}
-
-cache_get_games :: proc(
-    api_key: string,
-    allocator := context.temp_allocator,
-) -> ([]Steam_App, bool) {
-    if cache_is_valid() {
-        apps, apps_ok := game_load_list(allocator)
-        if apps_ok {
-            fmt.println("Loaded games from cache")
-            return apps, true
+cached_top_sellers :: proc() -> Top_Sellers {
+    saved := load_top_sellers()
+    if saved.count > 0 {
+        info, err := os.stat(CACHE_PATH, context.temp_allocator)
+        if err == nil {
+            defer os.file_info_delete(info, context.temp_allocator)
+            age := time.diff(info.modification_time, time.now())
+            if age >= 0 && age < CACHE_TTL {return saved}
         }
     }
-    fmt.println("Cache unavailable. Downloading games...")
 
-    games, games_ok := steam_get_all_games(
-        api_key,
-        allocator,
-    )
-
-    if !games_ok {
-        fmt.println("Failed to download games.")
-
-        apps, ok := game_load_list(allocator)
-
-        if ok {
-            fmt.println("Using old cache as fallback.")
-            return apps, true
+    fresh := steam_top_sellers()
+    if fresh.count == 0 {
+        if saved.count > 0 {
+            fmt.eprintln("Steam Top Sellers refresh failed. Using the previous bestseller list.")
         }
-
-        return nil, false
+        return saved
     }
-    fmt.println("Downloading Succeeded.")
-
-    if !game_save_list(games[:]) {
-        fmt.eprintln("Warning: Failed to save cache")
+    data, err := json.marshal(fresh.ids[:fresh.count], allocator = context.temp_allocator)
+    if err != nil || os.write_entire_file(CACHE_PATH, data) != nil {
+        fmt.eprintln("Could not save the Steam Top Sellers list.")
     }
-    return games[:], true
-}
-
-cache_is_valid :: proc() -> bool {
-    info, err := os.stat(CACHE_PATH, context.temp_allocator)
-    if err != nil {
-        fmt.eprintln("Failed to retrieve metadata:", err)
-        return false
-    }
-    defer os.file_info_delete(info, context.temp_allocator)
-
-    age := time.diff(info.modification_time, time.now())
-    if age < 0 || age >= CACHE_TTL {
-        return false
-    }
-    return true
+    return fresh
 }

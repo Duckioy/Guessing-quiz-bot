@@ -21,35 +21,32 @@ Game_Round_Summary :: struct {
     attempt_used:   int
 }
 
+// Draw without replacement. The selected ID moves behind the undrawn IDs.
+draw_seller :: proc(pool: ^Top_Sellers) -> int {
+    if pool.count == 0 {return 0}
+    // At cycle end, the last pick is at index zero. Avoid an immediate repeat.
+    skip := 0
+    if pool.remaining == 0 {
+        pool.remaining = pool.count
+        if pool.count > 1 {skip = 1}
+    }
+    index := skip + rand.int_max(pool.remaining-skip)
+    pool.remaining -= 1
+    pool.ids[index], pool.ids[pool.remaining] = pool.ids[pool.remaining], pool.ids[index]
+    return pool.ids[pool.remaining]
+}
+
 game_get_random :: proc(
-    apps: []Steam_App,
+    pool: ^Top_Sellers,
     allocator: runtime.Allocator,
 ) -> (Steam_Game_Data, bool) {
-    if len(apps) == 0 {
-        return {}, false
-    }
-    for attempt in 0..<MAX_GAME_ATTEMPTS {
-        index := rand.int_max(len(apps))
-        app_id := apps[index].appid
-        
-        fmt.printf(
-            "Retrieving game (%d/%d)...\n",
-            attempt + 1,
-            MAX_GAME_ATTEMPTS,
-        )
-
-        game, game_ok := steam_get_game(app_id, allocator)
-        
-        if !game_ok {
-            fmt.eprintln("Failed to retrieve a game.")
-            continue
+    for _ in 0..<MAX_GAME_ATTEMPTS {
+        id := draw_seller(pool)
+        if id == 0 {break}
+        game, ok := steam_get_game(id, allocator)
+        if ok && game_is_valid(game) {
+            return game, true
         }
-        
-        if !game_is_valid(game) {
-            fmt.eprintln("The game's data is invalid.")
-            continue
-        }
-        return game, true
     }
     return {}, false
 }

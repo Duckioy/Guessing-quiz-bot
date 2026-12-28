@@ -65,7 +65,8 @@ game_validation :: proc(t: ^testing.T) {
     game.type = "game"
     game.genres = nil
     testing.expect(t, !game_is_valid(game))
-    _, ok := game_get_random(nil, context.temp_allocator)
+    empty: Top_Sellers
+    _, ok := game_get_random(&empty, context.temp_allocator)
     testing.expect(t, !ok)
 }
 
@@ -79,5 +80,38 @@ command_line_options :: proc(t: ^testing.T) {
     for arg in invalid {
         _, accepted := parse_options([]string{arg})
         testing.expect(t, !accepted)
+    }
+}
+
+@(test)
+top_seller_ids :: proc(t: ^testing.T) {
+    pool := parse_top_sellers(`
+        <a data-ds-itemkey="App_100"></a>
+        <a data-ds-itemkey="App_0"></a>
+        <a data-ds-itemkey="App_100"></a>
+        <a data-ds-itemkey="App_12x"></a>
+        <a data-ds-itemkey="Bundle_33"></a>
+        <a data-ds-itemkey="App_200"></a>
+    `)
+    testing.expect(t, pool.count == 2 && pool.ids[0] == 100 && pool.ids[1] == 200)
+}
+
+@(test)
+top_seller_draws :: proc(t: ^testing.T) {
+    pool: Top_Sellers
+    testing.expect(t, draw_seller(&pool) == 0)
+    for i in 1..=TOP_SELLER_LIMIT {
+        testing.expect(t, add_seller(&pool, i))
+    }
+    testing.expect(t, !add_seller(&pool, 999))
+    last := 0
+    for _ in 0..<3 {
+        seen: [TOP_SELLER_LIMIT+1]bool
+        for _ in 0..<TOP_SELLER_LIMIT {
+            id := draw_seller(&pool)
+            testing.expect(t, id > 0 && id <= TOP_SELLER_LIMIT && !seen[id] && id != last)
+            seen[id] = true
+            last = id
+        }
     }
 }

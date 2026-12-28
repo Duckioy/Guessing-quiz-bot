@@ -8,6 +8,7 @@ import "base:runtime"
 Response :: struct {
     body: [dynamic]byte,
     ctx:  runtime.Context,
+    limit: int,
 }
 
 write_callback :: proc "c" (
@@ -21,6 +22,9 @@ write_callback :: proc "c" (
 
     total := size * nmemb
 
+    if response.limit > 0 && total > uint(response.limit - len(response.body)) {
+        return 0
+    }
     chunk := data[:total]
 
     written := append(&response.body, ..chunk)
@@ -28,7 +32,7 @@ write_callback :: proc "c" (
     return uint(written)
 }
 
-http_get :: proc(url: cstring) -> ([dynamic]byte, bool) {
+http_get :: proc(url: cstring, limit := 0, quiet := false) -> ([dynamic]byte, bool) {
     handle := curl.easy_init()
 
     if handle == nil {
@@ -40,6 +44,7 @@ http_get :: proc(url: cstring) -> ([dynamic]byte, bool) {
 
     response := Response {
         ctx = context,
+        limit = limit,
     }
     
     curl.easy_setopt(handle, .URL, url)
@@ -53,7 +58,7 @@ http_get :: proc(url: cstring) -> ([dynamic]byte, bool) {
     result := curl.easy_perform(handle)
 
     if result != .E_OK {
-        fmt.println("Request Failed:", curl.easy_strerror(result))
+        if !quiet {fmt.eprintln("Request Failed:", curl.easy_strerror(result))}
         delete(response.body)
         return nil,false
     }
