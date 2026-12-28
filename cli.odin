@@ -14,30 +14,32 @@ cli_input_status :: enum {
 cli_read_guess :: proc(
     reader: ^bufio.Reader,
 ) -> (string, cli_input_status) {
-    
     fmt.print("Enter your guess: ")
-    
-    guess, guess_err := bufio.reader_read_string(
+    return cli_read_line(reader)
+}
+
+cli_read_line :: proc(reader: ^bufio.Reader) -> (string, cli_input_status) {
+    line, err := bufio.reader_read_string(
         reader,
         '\n',
         context.temp_allocator,
     )
 
-    if guess_err == .EOF {
+    if err == .EOF && len(line) == 0 {
         return "", .End_Of_Input
     }
 
-    if guess_err != nil {
+    if err != nil && err != .EOF {
         return "", .Read_Error
     }
 
-    guess = strings.trim_space(guess)
+    line = strings.trim_space(line)
 
-    if guess == "" {
+    if line == "" {
         return "", .Empty
     }
 
-    return guess, .Success
+    return line, .Success
 }
 
 cli_play_again :: proc (
@@ -46,17 +48,10 @@ cli_play_again :: proc (
     for {
         fmt.println("Play again? [Y/N]")
 
-        answer, answer_err := bufio.reader_read_string(
-            reader,
-            '\n',
-            context.temp_allocator,
-        )
-
-        if answer_err != nil {
+        answer, status := cli_read_line(reader)
+        if status == .End_Of_Input || status == .Read_Error {
             return false
         }
-            
-        answer = strings.trim_space(answer)
 
         if strings.equal_fold(answer, "y") ||
            strings.equal_fold(answer, "yes") {
