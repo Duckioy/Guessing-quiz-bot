@@ -6,3 +6,6 @@ leaderboard.db*
 
 /steam-guesser
 /odin_test
+
+# Local Docker Compose settings
+.env

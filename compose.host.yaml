@@ -1,0 +1,6 @@
+# Optional Linux fallback for hosts without Docker bridge support.
+services:
+  game:
+    build:
+      network: host
+    network_mode: host

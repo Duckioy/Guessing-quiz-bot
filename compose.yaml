@@ -1,0 +1,12 @@
+services:
+  game:
+    build: .
+    stdin_open: true
+    tty: true
+    environment:
+      - STEAM_API_KEY
+    volumes:
+      - game-data:/data
+
+volumes:
+  game-data:
