@@ -1,2 +1,8 @@
 #JSON file
 *.json
+
+# Local player scores
+leaderboard.db*
+
+/steam-guesser
+/odin_test

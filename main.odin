@@ -9,7 +9,7 @@ import "core:bufio"
 main :: proc() {
     options, valid := parse_options(os.args[1:])
     if !valid {
-        fmt.eprintln("Invalid arguments.")
+        fmt.eprintln("Invalid arguments. Player names must be 1–24 printable characters.")
         fmt.eprintln(USAGE)
         os.exit(2)
     }
@@ -24,6 +24,19 @@ main :: proc() {
 
 run :: proc(options: Options) -> bool {
     defer free_all(context.temp_allocator)
+    db: Database
+    if options.leaderboard || options.player != "" {
+        ok: bool
+        db, ok = leaderboard_open()
+        if !ok {
+            return false
+        }
+    }
+    defer sqlite3_close(db)
+    if options.leaderboard {
+        return leaderboard_show(db, options.difficulty)
+    }
+
     if curl.global_init(curl.GLOBAL_DEFAULT) != .E_OK {
         fmt.eprintln("Failed to initialize curl")
         return false
@@ -118,13 +131,16 @@ run :: proc(options: Options) -> bool {
 
         stats_display(stats)
 
+        if db != nil && !leaderboard_save(db, options, stats) {
+            return false
+        }
         again, read_ok := cli_play_again(&reader)
         if !read_ok {
             fmt.eprintln("Failed to read replay choice.")
             return false
         }
         if !again {
-            return true
+            return db == nil || leaderboard_show(db, options.difficulty)
         }
     }
 }
