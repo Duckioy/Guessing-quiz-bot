@@ -5,8 +5,8 @@ import "core:bufio"
 import "base:runtime"
 import "core:strings"
 import "core:math/rand"
+import "core:unicode/utf8"
 
-MAX_GUESSES :: 3
 MAX_GAME_ATTEMPTS :: 5
 
 Game_Round_Result :: enum {
@@ -73,14 +73,16 @@ game_check_guess :: proc(guess: string, answer: string) -> bool {
 game_play_round :: proc(
     game: Steam_Game_Data,
     reader: ^bufio.Reader,
+    difficulty: Difficulty = .Normal,
 ) -> Game_Round_Summary {
     fmt.println("Guess the game!")
     fmt.println("Description:", game_sanitize_description(game.description, game.name))
 
     attempt := 0
 
-    for attempt < MAX_GUESSES {
-        fmt.println("Guesses remaining:", MAX_GUESSES - attempt)
+    limit := guess_limit(difficulty)
+    for attempt < limit {
+        fmt.println("Guesses remaining:", limit - attempt)
 
         guess, status := cli_read_guess(reader)
 
@@ -117,6 +119,9 @@ game_play_round :: proc(
         }
 
         fmt.println("Incorrect!")
+        if attempt < limit {
+            fmt.println("Hint:", game_hint(game, attempt))
+        }
     }
 
     fmt.println("The correct answer was:", game.name)
@@ -154,4 +159,20 @@ game_sanitize_description :: proc(
         i += 1
     }
     return strings.to_string(builder)
+}
+
+game_hint :: proc(game: Steam_Game_Data, misses: int) -> string {
+    if misses == 1 && len(game.genres) > 0 && game.genres[0].description != "" {
+        genre := game_sanitize_description(game.genres[0].description, game.name)
+        return fmt.tprintf("Genre: %s", genre)
+    }
+    length := utf8.rune_count(game.name)
+    if misses >= 2 && length > 1 {
+        first, _ := utf8.decode_rune(game.name)
+        if misses == 3 {
+            return fmt.tprintf("Title length: %d characters", length)
+        }
+        return fmt.tprintf("Starts with %c", first)
+    }
+    return fmt.tprintf("Free to play: %t", game.is_free)
 }

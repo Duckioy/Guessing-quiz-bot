@@ -7,19 +7,29 @@ import "core:mem/virtual"
 import "core:bufio"
 
 main :: proc() {
-    if !run() {
+    options, valid := parse_options(os.args[1:])
+    if !valid {
+        fmt.eprintln("Invalid arguments.")
+        fmt.eprintln(USAGE)
+        os.exit(2)
+    }
+    if options.help {
+        fmt.println(USAGE)
+        return
+    }
+    if !run(options) {
         os.exit(1)
     }
 }
 
-run :: proc() -> bool {
+run :: proc(options: Options) -> bool {
+    defer free_all(context.temp_allocator)
     if curl.global_init(curl.GLOBAL_DEFAULT) != .E_OK {
         fmt.eprintln("Failed to initialize curl")
         return false
     }
 
     defer curl.global_cleanup()
-    defer free_all(context.temp_allocator)
 
     // Initialize persistent arena
     persistent_arena: virtual.Arena
@@ -69,6 +79,7 @@ run :: proc() -> bool {
 
     fmt.println("\n===== STEAM GUESSER =====")
     
+    fmt.printf("Difficulty: %v (%d guesses)\n", options.difficulty, guess_limit(options.difficulty))
     stats: Player_Stats
 
     // Game loop
@@ -86,13 +97,13 @@ run :: proc() -> bool {
             return false
         }
 
-        summary := game_play_round(game, &reader)
-        stats_update(&stats, summary)
+        summary := game_play_round(game, &reader, options.difficulty)
+        stats_update(&stats, summary, options.difficulty)
 
         switch summary.result {
         case .Won:
             fmt.println("Round won.")
-            fmt.println("Points earned:", stats_calculate_points(summary))
+            fmt.println("Points earned:", stats_calculate_points(summary, options.difficulty))
 
         case .Lost:
             fmt.println("Round lost.")
@@ -107,7 +118,12 @@ run :: proc() -> bool {
 
         stats_display(stats)
 
-        if !cli_play_again(&reader) {
+        again, read_ok := cli_play_again(&reader)
+        if !read_ok {
+            fmt.eprintln("Failed to read replay choice.")
+            return false
+        }
+        if !again {
             return true
         }
     }

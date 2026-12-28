@@ -17,12 +17,13 @@ Player_Stats :: struct {
 stats_update :: proc(
     stats: ^Player_Stats,
     summary: Game_Round_Summary,
+    difficulty: Difficulty = .Normal,
 ) {
     switch summary.result {
     case .Won:
         stats.round_played += 1
         stats.wins += 1
-        stats.score += stats_calculate_points(summary)
+        stats.score += stats_calculate_points(summary, difficulty)
         stats.streak += 1
         if stats.streak > stats.best_streak {
             stats.best_streak = stats.streak
@@ -59,10 +60,11 @@ stats_win_rate :: proc(stats: Player_Stats) -> f64 {
 
 stats_calculate_points :: proc(
     summary: Game_Round_Summary,
+    difficulty: Difficulty = .Normal,
 ) -> int {
     if summary.result != .Won ||
        summary.attempt_used < 1 ||
-       summary.attempt_used > MAX_GUESSES {
+       summary.attempt_used > guess_limit(difficulty) {
         return 0
     }
     

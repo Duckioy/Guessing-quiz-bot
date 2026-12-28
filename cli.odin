@@ -44,23 +44,23 @@ cli_read_line :: proc(reader: ^bufio.Reader) -> (string, cli_input_status) {
 
 cli_play_again :: proc (
     reader: ^bufio.Reader,
-) -> bool {
+) -> (again, ok: bool) {
     for {
         fmt.println("Play again? [Y/N]")
 
         answer, status := cli_read_line(reader)
         if status == .End_Of_Input || status == .Read_Error {
-            return false
+            return false, status == .End_Of_Input
         }
 
         if strings.equal_fold(answer, "y") ||
            strings.equal_fold(answer, "yes") {
-            return true
+            return true, true
         }
 
         if strings.equal_fold(answer, "n") ||
            strings.equal_fold(answer, "no") {
-            return false
+            return false, true
         }
 
         fmt.println("Invalid input. Please enter Y or N.")
