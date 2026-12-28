@@ -40,7 +40,8 @@ Steam_Game_Response :: struct {
 }
 
 Steam_Response ::   map[string]Steam_Game_Response
-STEAM_API_URL :: "https://store.steampowered.com/api/appdetails"
+STEAM_API_URL :: #config(STORE_URL, "https://store.steampowered.com/api/appdetails")
+CATALOGUE_URL :: #config(CATALOGUE_URL, "https://api.steampowered.com/IStoreService/GetAppList/v1/")
 
 steam_get_game_page :: proc(
     api_key: string,
@@ -48,8 +49,8 @@ steam_get_game_page :: proc(
     allocator: runtime.Allocator,
 ) -> (Steam_App_List, bool) {
     url := fmt.caprintf(
-        "https://api.steampowered.com/IStoreService/GetAppList/v1/?key=%s&include_games=true&max_results=10000&last_appid=%d&l=en",
-        api_key,
+        "%s?key=%s&include_games=true&max_results=10000&last_appid=%d&l=en",
+        CATALOGUE_URL, api_key,
         last_appid,
     )
     defer delete(url)
