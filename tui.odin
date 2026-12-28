@@ -13,6 +13,7 @@ Round_UI :: struct {
     saved: posix.termios,
     images: []Image_Cache,
     candidates: []int,
+    ocr: OCR,
     index: int,
     zoom: bool,
     graphics: Graphics,
@@ -58,6 +59,7 @@ tui_close :: proc(ui: ^Round_UI) {
     posix.tcsetattr(0, .TCSANOW, &ui.saved)
     clear_image(ui.graphics)
     fmt.print(RESET+"\x1b[?25h\x1b[?1049l")
+    if ui.ocr != nil {TessBaseAPIDelete(ui.ocr)}
     for image in ui.images {delete(image.bytes)}
 }
 
@@ -103,14 +105,21 @@ find_scene :: proc(ui: ^Round_UI, game: Steam_Game_Data) {
         cache := &ui.images[source]
         if cache.loaded {return}
 
-        fmt.print("\x1b[HLoading gameplay screenshot…")
+        fmt.print("\x1b[HChecking gameplay screenshot…")
+        if ui.ocr == nil {
+            ui.ocr = scene_reader()
+            if ui.ocr == nil {
+                ui.candidates = nil
+                return
+            }
+        }
         shot := game.screenshots[source]
         full, thumbnail := shot.path_full, shot.path_thumbnail
         if full == game.header_image {full = ""}
         if thumbnail == game.header_image {thumbnail = ""}
         if full != "" || thumbnail != "" {
             load_image(cache, full, thumbnail)
-            if len(cache.bytes) > 0 {return}
+            if scene_allowed(ui.ocr, cache.bytes[:], game.name) {return}
             delete(cache.bytes)
             cache.bytes = nil
         }
@@ -159,7 +168,8 @@ draw_round :: proc(ui: ^Round_UI, game: Steam_Game_Data, lines: []string,
     if misses >= 2 && count == 0 {
         message := "No Steam screenshots available."
         if len(ui.images) > 0 {
-            message = "No gameplay screenshots available."
+            message = "No gameplay screenshots passed the filter."
+            if ui.ocr == nil {message = "Image hints need English OCR data."}
         }
         fmt.printf("\x1b[%d;3H%s", top, message)
     } else if count > 0 {

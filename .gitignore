@@ -9,3 +9,6 @@ leaderboard.db*
 
 # Local Docker Compose settings
 .env
+
+# Local OCR model
+/.tessdata/

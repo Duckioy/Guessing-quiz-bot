@@ -1,6 +1,6 @@
 FROM debian:trixie-slim AS build
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates clang curl libcurl4-openssl-dev libsqlite3-dev zlib1g-dev \
+    ca-certificates clang curl libcurl4-openssl-dev libsqlite3-dev zlib1g-dev libtesseract-dev tesseract-ocr-eng \
     && rm -rf /var/lib/apt/lists/*
 
 ARG TARGETARCH
@@ -24,7 +24,7 @@ RUN odin test . -vet -out:/tmp/tests && odin build . -o:speed -out:/steam-guesse
 
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates libcurl4t64 libsqlite3-0 \
+    ca-certificates libcurl4t64 libsqlite3-0 libtesseract5 tesseract-ocr-eng \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -o 10001 -g 10001 /data
 COPY --from=build /steam-guesser /usr/local/bin/steam-guesser

@@ -126,3 +126,18 @@ top_seller_draws :: proc(t: ^testing.T) {
         }
     }
 }
+
+@(test)
+scene_text_filter :: proc(t: ^testing.T) {
+    testing.expect(t, spoiler_text("PLAY  SKY: HARBOR™  II", "Sky Harbor II"))
+    testing.expect(t, spoiler_text("skyharbor", "Sky Harbor"))
+    testing.expect(t, spoiler_text("NEW GAME   Settings", "Sky Harbor"))
+    testing.expect(t, spoiler_text("Press any button", "Sky Harbor"))
+    testing.expect(t, !spoiler_text("Health 70   Gold 200", "Go"))
+    testing.expect(t, !spoiler_text("Objective: Reach the harbor", "Sky Harbor"))
+    // TSV word boxes can identify a large logo even if its text is misread.
+    big := "5\t1\t1\t1\t1\t1\t20\t80\t180\t100\t92.5\tH4RB0R\n"
+    testing.expect(t, !scene_text_allowed(big, "Sky Harbor", 500))
+    testing.expect(t, scene_text_allowed(big, "Sky Harbor", 1200))
+    testing.expect(t, !scene_text_allowed(big, "H4RB0R", 1200))
+}

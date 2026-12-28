@@ -20,6 +20,30 @@ GAME = {"steam_appid": 1, "name": "Test", "type": "game",
         "short_description": "Play Test!", "genres": [{"description": "Puzzle"}]}
 
 
+def title_card(small=False):
+    # A black and white test banner that reads "THE CAT".
+    text = [
+        "11111 10001 11111   01111 01110 11111",
+        "00100 10001 10000   10000 10001 00100",
+        "00100 10001 10000   10000 10001 00100",
+        "00100 11111 11110   10000 11111 00100",
+        "00100 10001 10000   10000 10001 00100",
+        "00100 10001 10000   10000 10001 00100",
+        "00100 10001 11111   01111 10001 00100",
+    ]
+    pixels = bytearray()
+    for row in [" " * 37] * 8 + text + [" " * 37] * 8:
+        pixels.extend(bytes(0 if c == "1" else 255 for c in "  " + row + "  " for _ in range(10)) * 10)
+    if small:
+        # The title occupies less than 1/8 of the frame height, so detection
+        # must use the recognized words, not the large-letter heuristic.
+        rows = [b"\xff" * 1024] * 192
+        rows += [b"\xff" * 307 + pixels[i:i+410] + b"\xff" * 307
+                 for i in range(0, len(pixels), 410)]
+        return b"P5\n1024 614\n255\n" + b"".join(rows + rows[:192])
+    return b"P5\n410 230\n255\n" + pixels
+
+
 class Steam(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -38,7 +62,9 @@ class Steam(BaseHTTPRequestHandler):
         if url.path.startswith("/details/"):
             # The larger fixture exercises resizing and multi-chunk transmission.
             color = b"\xff\x00\x00" if url.path.endswith("1") else b"\x00\xff\x00"
-            if server.large:
+            if url.path in server.title_cards:
+                body = title_card(small=url.path == "/details/2")
+            elif server.large:
                 def chunk(kind, data):
                     return (struct.pack(">I", len(data)) + kind + data +
                             struct.pack(">I", zlib.crc32(kind + data)))
@@ -104,6 +130,10 @@ class Integration(unittest.TestCase):
         self.server.gallery = False
         self.server.thumbnails = False
         self.server.large = False
+        self.server.title_cards = set()
+        if (ROOT / ".tessdata/eng.traineddata").exists():
+            (self.cwd / ".tessdata").symlink_to(ROOT / ".tessdata", target_is_directory=True)
+
     def play(self, *args, text="Test", code=0):
         result = subprocess.run([self.exe, *args], cwd=self.cwd, input=text,
                                 env=dict(os.environ, NO_PROXY="*"),
@@ -338,6 +368,38 @@ class Integration(unittest.TestCase):
         expect, finish = self.terminal_game()
         expect(b"x\ry\r", b"No Steam screenshots")
         finish(b"\x03")
+
+    def test_title_card_is_skipped_before_first_image(self):
+        self.server.gallery = True
+        self.server.title_cards = {"/details/1"}
+        expect, finish = self.terminal_game("xterm-ghostty")
+        frame = expect(b"x\ry\r", b"Tab Clues")
+        self.assertIn(b"s=4,v=2,", frame)
+        self.assertNotIn(b"s=410,v=230,", frame)
+        self.assertEqual(self.server.calls[-2:], ["/details/1", "/details/2"])
+        expect(b"z\r", b"Gallery  1 / 1")
+        finish(b"\x04")
+
+    def test_title_card_removed_when_browsing(self):
+        self.server.gallery = True
+        self.server.title_cards = {"/details/2"}
+        expect, finish = self.terminal_game("xterm-ghostty")
+        expect(b"x\ry\rz\r", b"Gallery  1 / 2")
+        frame = expect(b"\x1b[C", b"Gallery  1 / 1")
+        self.assertNotIn(b"s=410,v=230,", frame)
+        self.assertEqual(self.server.calls.count("/details/2"), 1)
+        finish(b"\x04")
+
+    def test_no_safe_scene_still_allows_guesses_and_loss_cover(self):
+        self.server.gallery = True
+        self.server.title_cards = {"/details/1", "/details/2", "/details/header"}
+        expect, finish = self.terminal_game("xterm-ghostty")
+        frame = expect(b"x\ry\r", b"No gameplay screenshots")
+        self.assertNotIn(b"a=T,f=24", frame)
+        frame = expect(b"z\rw\r", b"\x1b[0m Quit")
+        self.assertIn(b"The answer was", frame)
+        self.assertIn(b"s=410,v=230,", frame)
+        finish(b"n")
 
     def test_failed_screenshot_keeps_gallery_usable(self):
         self.server.gallery = True
