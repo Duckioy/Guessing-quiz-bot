@@ -4,20 +4,20 @@ import "core:testing"
 
 @(test)
 difficulty_limits :: proc(t: ^testing.T) {
-    input := "a\nb\nc\nTest"
-    testing.expect(t, play_test_round(input, .Easy) == Game_Round_Summary{.Won, 4})
-    testing.expect(t, play_test_round(input) == Game_Round_Summary{.Lost, 3})
-    testing.expect(t, play_test_round(input, .Hard) == Game_Round_Summary{.Lost, 2})
+    input := "a\nb\nc\nd\ne\nTest"
+    testing.expect(t, play_test_round(input, .Easy) == Game_Round_Summary{.Won, 6})
+    testing.expect(t, play_test_round(input) == Game_Round_Summary{.Lost, 5})
+    testing.expect(t, play_test_round(input, .Hard) == Game_Round_Summary{.Lost, 4})
 }
 
 @(test)
 points_per_attempt :: proc(t: ^testing.T) {
-    expected := [5]int{0, 100, 75, 50, 0}
+    expected := [7]int{0, 100, 75, 50, 25, 15, 0}
     for points, attempt in expected {
         testing.expect(t, stats_calculate_points({.Won, attempt}) == points)
     }
-    testing.expect(t, stats_calculate_points({.Won, 4}, .Easy) == 25)
-    testing.expect(t, stats_calculate_points({.Won, 3}, .Hard) == 0)
+    testing.expect(t, stats_calculate_points({.Won, 6}, .Easy) == 5)
+    testing.expect(t, stats_calculate_points({.Won, 5}, .Hard) == 0)
     testing.expect(t, stats_calculate_points({.Lost, 2}, .Hard) == 0)
 }
 
@@ -27,7 +27,7 @@ streak_and_win_rate :: proc(t: ^testing.T) {
     testing.expect(t, stats_win_rate(stats) == 0)
     stats_update(&stats, {.Won, 1})
     stats_update(&stats, {.Won, 2})
-    stats_update(&stats, {.Lost, 3})
+    stats_update(&stats, {.Lost, 5})
     stats_update(&stats, {.Quit, 0})
     stats_update(&stats, {.Error, 0})
     stats_update(&stats, {.Won, 4}, .Easy)
@@ -44,13 +44,24 @@ title_redaction :: proc(t: ^testing.T) {
 }
 
 @(test)
-hints_handle_unicode :: proc(t: ^testing.T) {
-    game := Steam_Game_Data{name = "猫島", genres = []Steam_Genre{{"1", "Puzzle"}}}
-    testing.expect(t, game_hint(game, 1) == "Genre: Puzzle")
-    testing.expect(t, game_hint(game, 2) == "Starts with 猫")
-    testing.expect(t, game_hint(game, 3) == "Title length: 2 characters")
-    game.name = "猫"
-    testing.expect(t, game_hint(game, 2) == "Free to play: false")
+keyword_and_gallery :: proc(t: ^testing.T) {
+    testing.expect(t, title_keyword("The Cat") == "Cat")
+    clue := title_keyword("猫島")
+    testing.expect(t, clue == "猫…" || clue == "…島")
+    testing.expect(t, title_keyword("猫") != "猫")
+    testing.expect(t, unlocked_images(1, 5) == 0)
+    testing.expect(t, unlocked_images(2, 5) == 1)
+    testing.expect(t, unlocked_images(3, 5) == 5)
+    testing.expect(t, unlocked_images(4, 0) == 0)
+}
+
+@(test)
+safe_gallery :: proc(t: ^testing.T) {
+    testing.expect(t, screenshot_url_allowed("https://shared.fastly.steamstatic.com/a.jpg"))
+    testing.expect(t, !screenshot_url_allowed("https://example.com/a.jpg"))
+    testing.expect(t, !screenshot_url_allowed("file:///etc/hosts"))
+    testing.expect(t, !image_dimensions([]byte{1, 2, 3}))
+    testing.expect(t, screen_text("abc\x1b[2J") == "abc [2J")
 }
 
 @(test)

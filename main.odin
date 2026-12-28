@@ -71,37 +71,39 @@ run :: proc(options: Options) -> bool {
             return false
         }
 
-        summary := game_play_round(game, &reader, options.difficulty)
-        stats_update(&stats, summary, options.difficulty)
-
-        switch summary.result {
-        case .Won:
-            fmt.println("Round won.")
-            fmt.println("Points earned:", stats_calculate_points(summary, options.difficulty))
-
-        case .Lost:
-            fmt.println("Round lost.")
-
-        case .Quit:
-            return true
-
-        case .Error:
-            fmt.eprintln("An error occurred.")
-            return false
-        }
-
-        stats_display(stats)
-
-        if db != nil && !leaderboard_save(db, options, stats) {
-            return false
-        }
-        again, read_ok := cli_play_again(&reader)
-        if !read_ok {
-            fmt.eprintln("Failed to read replay choice.")
+        again, round_ok := play_and_save(game, &reader, &stats, options, db)
+        if !round_ok {
+            fmt.eprintln("Round could not be completed.")
             return false
         }
         if !again {
             return db == nil || leaderboard_show(db, options.difficulty)
         }
     }
+}
+
+play_and_save :: proc(game: Steam_Game_Data, reader: ^bufio.Reader, stats: ^Player_Stats,
+                      options: Options, db: Database) -> (again, ok: bool) {
+    screen: Round_UI
+    ui := tui_open(&screen, len(game.screenshots), stats^)
+    defer tui_close(ui)
+    summary := game_play_round(game, reader, options.difficulty, ui)
+    if summary.result == .Quit {return false, true}
+    if summary.result == .Error {return false, false}
+
+    stats_update(stats, summary, options.difficulty)
+    if db != nil && !leaderboard_save(db, options, stats^) {
+        return false, false
+    }
+    if ui != nil {
+        return tui_result(ui, reader, game, stats^, summary, options.difficulty)
+    }
+    if summary.result == .Won {
+        fmt.println("Round won.")
+        fmt.println("Points earned:", stats_calculate_points(summary, options.difficulty))
+    } else {
+        fmt.println("Round lost.")
+    }
+    stats_display(stats^)
+    return cli_play_again(reader)
 }

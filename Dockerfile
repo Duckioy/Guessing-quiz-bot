@@ -17,6 +17,7 @@ RUN set -eu; \
     tar -xzf /tmp/odin.tar.gz -C /opt/odin --strip-components=1; \
     rm /tmp/odin.tar.gz
 ENV PATH="/opt/odin:${PATH}"
+RUN CC=clang sh /opt/odin/vendor/stb/src/build_stb.sh unix
 WORKDIR /src
 COPY *.odin ./
 RUN odin test . -vet -out:/tmp/tests && odin build . -o:speed -out:/steam-guesser

@@ -4,7 +4,9 @@ services:
     stdin_open: true
     tty: true
     environment:
-      - STEAM_API_KEY
+      - TERM
+      - TERM_PROGRAM
+      - STEAM_GUESSER_GRAPHICS
     volumes:
       - game-data:/data
 

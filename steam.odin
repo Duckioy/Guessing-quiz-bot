@@ -29,7 +29,13 @@ Steam_Genre :: struct {
     description:    string,
 }
 
+Steam_Screenshot :: struct {
+    path_thumbnail: string,
+    path_full: string,
+}
+
 Steam_Game_Data :: struct {
+    screenshots: []Steam_Screenshot,
     steam_appid:        int,
     name:               string,
     type:               string,

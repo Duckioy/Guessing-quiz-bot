@@ -2,8 +2,6 @@ package main
 
 import "core:fmt"
 
-POINTS_PER_WIN :: 100
-POINTS_PER_EXTRA_GUESS :: 25
 
 Player_Stats :: struct {
     round_played:   int,
@@ -68,7 +66,6 @@ stats_calculate_points :: proc(
         return 0
     }
     
-    points := POINTS_PER_WIN - (summary.attempt_used - 1) * POINTS_PER_EXTRA_GUESS
-
-    return max(0, points)
+    points := [6]int{100, 75, 50, 25, 15, 5}
+    return points[summary.attempt_used - 1]
 }

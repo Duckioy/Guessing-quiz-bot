@@ -6,6 +6,7 @@ import "base:runtime"
 import "core:strings"
 import "core:math/rand"
 import "core:unicode/utf8"
+import "core:unicode"
 
 MAX_GAME_ATTEMPTS :: 5
 
@@ -71,21 +72,31 @@ game_play_round :: proc(
     game: Steam_Game_Data,
     reader: ^bufio.Reader,
     difficulty: Difficulty = .Normal,
+    ui: ^Round_UI = nil,
 ) -> Game_Round_Summary {
-    fmt.println("Guess the game!")
-    fmt.println("Description:", game_sanitize_description(game.description, game.name))
+    description := game_sanitize_description(game.description, game.name)
+    if ui == nil {
+        fmt.println("Guess the game!")
+        fmt.println("Description:", description)
+    }
+    keyword := ""
 
     attempt := 0
 
     limit := guess_limit(difficulty)
     for attempt < limit {
-        fmt.println("Guesses remaining:", limit - attempt)
-
-        guess, status := cli_read_guess(reader)
+        guess: string
+        status: cli_input_status
+        if ui != nil {
+            guess, status = tui_guess(ui, reader, game, description, keyword, attempt, difficulty)
+        } else {
+            fmt.println("Guesses remaining:", limit - attempt)
+            guess, status = cli_read_guess(reader)
+        }
 
         switch status {
         case .Empty:
-            fmt.println("The guess cannot be empty.")
+            if ui == nil {fmt.println("The guess cannot be empty.")}
             continue
 
         case .End_Of_Input:
@@ -108,20 +119,31 @@ game_play_round :: proc(
         attempt += 1
 
         if game_check_guess(guess, game.name) {
-            fmt.println("Correct! You won!")
+            if ui == nil {fmt.println("Correct! You won!")}
             return Game_Round_Summary {
                 result = .Won,
                 attempt_used = attempt
             }
         }
 
-        fmt.println("Incorrect!")
-        if attempt < limit {
-            fmt.println("Hint:", game_hint(game, attempt))
+        if attempt == 1 {
+            keyword = title_keyword(game.name)
+        }
+        if ui == nil {
+            fmt.println("Incorrect!")
+            if attempt == 1 {
+                fmt.println("Hint: Keyword:", keyword)
+            } else if attempt == 2 || attempt == 3 {
+                if len(game.screenshots) == 0 {
+                    fmt.println("Hint: No Steam screenshots available.")
+                } else {
+                    fmt.println("Hint: Gameplay images are available in an interactive terminal.")
+                }
+            }
         }
     }
 
-    fmt.println("The correct answer was:", game.name)
+    if ui == nil {fmt.println("The correct answer was:", game.name)}
 
     return Game_Round_Summary {
         result = .Lost,
@@ -158,18 +180,41 @@ game_sanitize_description :: proc(
     return strings.to_string(builder)
 }
 
-game_hint :: proc(game: Steam_Game_Data, misses: int) -> string {
-    if misses == 1 && len(game.genres) > 0 && game.genres[0].description != "" {
-        genre := game_sanitize_description(game.genres[0].description, game.name)
-        return fmt.tprintf("Genre: %s", genre)
-    }
-    length := utf8.rune_count(game.name)
-    if misses >= 2 && length > 1 {
-        first, _ := utf8.decode_rune(game.name)
-        if misses == 3 {
-            return fmt.tprintf("Title length: %d characters", length)
+// Prefer meaningful words. A single-word title gets a random partial clue.
+title_keyword :: proc(title: string) -> string {
+    words := strings.fields_proc(title, proc(r: rune) -> bool {
+        return !unicode.is_letter(r) && !unicode.is_number(r)
+    }, context.temp_allocator)
+    if len(words) > 1 {
+        candidates := make([dynamic]string, context.temp_allocator)
+        for word in words {
+            if utf8.rune_count(word) < 2 || strings.equal_fold(word, "the") ||
+               strings.equal_fold(word, "of") || strings.equal_fold(word, "and") {
+                continue
+            }
+            append(&candidates, word)
         }
-        return fmt.tprintf("Starts with %c", first)
+        if len(candidates) > 0 {
+            return candidates[rand.int_max(len(candidates))]
+        }
+        return words[rand.int_max(len(words))]
     }
-    return fmt.tprintf("Free to play: %t", game.is_free)
+    word := title
+    if len(words) == 1 {word = words[0]}
+    letters := make([dynamic]rune, context.temp_allocator)
+    for r in word {append(&letters, r)}
+    if len(letters) < 2 {return "Single character"}
+    count := min(4, len(letters)/2)
+    start := rand.int_max(len(letters)-count+1)
+    b := strings.builder_make(context.temp_allocator)
+    if start > 0 {strings.write_string(&b, "…")}
+    for r in letters[start:start+count] {strings.write_rune(&b, r)}
+    if start+count < len(letters) {strings.write_string(&b, "…")}
+    return strings.to_string(b)
+}
+
+unlocked_images :: proc(misses, total: int) -> int {
+    if misses < 2 {return 0}
+    if misses == 2 {return min(1, total)}
+    return total
 }

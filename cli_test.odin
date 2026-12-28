@@ -17,7 +17,7 @@ play_test_round :: proc(input: string, difficulty: Difficulty = .Normal) -> Game
 @(test)
 final_guess_without_newline :: proc(t: ^testing.T) {
     testing.expect(t, play_test_round(" TeST ") == Game_Round_Summary{.Won, 1})
-    testing.expect(t, play_test_round("a\nb\nc") == Game_Round_Summary{.Lost, 3})
+    testing.expect(t, play_test_round("a\nb\nc\nd\ne") == Game_Round_Summary{.Lost, 5})
 }
 
 @(test)
